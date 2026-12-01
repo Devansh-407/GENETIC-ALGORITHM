@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Traffic Signal Optimizer | Genetic Algorithm</title>
+<meta name="description" content="Real-world traffic signal optimization using Genetic Algorithm — semester project demonstrating GA-based congestion control with live intersection simulation." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg-deep:    #060b1a;
+    --bg-card:    rgba(14, 24, 50, 0.72);
+    --bg-panel:   rgba(10, 18, 40, 0.85);
+    --border:     rgba(255,255,255,0.08);
+    --accent-teal:#00f5c4;
+    --accent-blue:#3b82f6;
+    --accent-pur: #a855f7;
+    --green-sig:  #00ff88;
+    --red-sig:    #ff4455;
+    --yellow-sig: #ffd700;
+    --text-main:  #e2eaf5;
+    --text-muted: #6b82a8;
+    --text-dim:   #3d5278;
+    --glow-teal:  0 0 20px rgba(0,245,196,0.35);
+    --glow-blue:  0 0 20px rgba(59,130,246,0.35);
+    --radius:     16px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg-deep);
+    font-family: 'Inter', sans-serif;
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── BACKGROUND GRID ─────────────────────────────── */
+  body::before {
+    content:'';
+    position:fixed; inset:0; z-index:0;
+    background-image:
+      linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+  }
+  body::after {
+    content:'';
+    position:fixed; top:-30%; left:-20%; width:60%; height:60%; z-index:0;
+    background: radial-gradient(ellipse, rgba(59,130,246,0.08) 0%, transparent 70%);
+    pointer-events:none;
+  }
+
+  /* ── HEADER ─────────────────────────────────────── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 40px;
+    background: rgba(6,11,26,0.9);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px);
+  }
+  .logo {
+    display:flex; align-items:center; gap:12px;
+  }
+  .logo-icon {
+    width:38px; height:38px; border-radius:10px;
+    background: linear-gradient(135deg,#3b82f6,#a855f7);
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px;
+    box-shadow: 0 0 20px rgba(168,85,247,0.4);
+  }
+  .logo-text h1 {
+    font-size:17px; font-weight:700; letter-spacing:-0.3px;
+    background: linear-gradient(90deg,#e2eaf5,#a855f7);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .logo-text span { font-size:11px; color:var(--text-muted); font-weight:400; }
+  .header-badges { display:flex; gap:8px; }
+  .badge {
+    padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600;
+    letter-spacing:0.4px;
+  }
+  .badge-blue { background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.25); }
+  .badge-teal { background:rgba(0,245,196,0.1); color:#00f5c4; border:1px solid rgba(0,245,196,0.2); }
+
+  /* ── MAIN LAYOUT ─────────────────────────────────── */
+  main {
+    position:relative; z-index:5;
+    display:grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto;
+    gap:20px;
+    padding:24px 32px;
+    max-width:1600px;
+    margin:0 auto;
+  }
+
+  /* ── CARDS ───────────────────────────────────────── */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(16px);
+    padding:20px;
+    position:relative;
+    overflow:hidden;
+  }
+  .card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:1px;
+    background: linear-gradient(90deg,transparent,rgba(255,255,255,0.12),transparent);
+  }
+  .card-title {
+    font-size:12px; font-weight:600; letter-spacing:0.8px; text-transform:uppercase;
+    color:var(--text-muted); margin-bottom:14px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .card-title .dot {
+    width:6px; height:6px; border-radius:50%;
+    background:var(--accent-teal); box-shadow:0 0 8px var(--accent-teal);
+  }
+
+  /* ── LEFT SIDEBAR ─────────────────────────────────── */
+  .sidebar {
+    display:flex; flex-direction:column; gap:16px;
+    grid-row: 1 / 4;
+  }
+
+  /* ── PRESET BUTTONS ───────────────────────────────── */
+  .preset-grid {
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  }
+  .preset-btn {
+    padding:8px 10px; border-radius:10px; border:1px solid var(--border);
+    background:rgba(255,255,255,0.03); color:var(--text-main);
+    cursor:pointer; font-size:11px; font-family:inherit; font-weight:500;
+    transition:all 0.2s; text-align:center;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+  }
+  .preset-btn:hover, .preset-btn.active {
+    background:rgba(59,130,246,0.15);
+    border-color:rgba(59,130,246,0.4);
+    color:#60a5fa; box-shadow:var(--glow-blue);
+  }
+  .preset-btn span { font-size:16px; }
+
+  /* ── TRAFFIC SLIDERS ──────────────────────────────── */
+  .slider-row {
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .slider-item { display:flex; flex-direction:column; gap:5px; }
+  .slider-label {
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:12px;
+  }
+  .slider-label .dir {
+    display:flex; align-items:center; gap:6px; font-weight:600;
+  }
+  .dir-dot {
+    width:8px; height:8px; border-radius:50%;
+  }
+  .slider-val {
+    font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600;
+    color:var(--accent-teal);
+  }
+  input[type=range] {
+    -webkit-appearance:none; width:100%; height:4px; border-radius:4px;
+    background:rgba(255,255,255,0.08); outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:var(--accent-teal); border:2px solid var(--bg-deep);
+    box-shadow:0 0 8px var(--accent-teal);
+    transition: transform 0.15s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform:scale(1.3); }
+
+  /* ── GA PARAM INPUTS ──────────────────────────────── */
+  .param-grid {
+    display:grid; grid-template-columns:1fr 1fr; gap:10px;
+  }
+  .param-item { display:flex; flex-direction:column; gap:5px; }
+  .param-label { font-size:11px; color:var(--text-muted); font-weight:500; }
+  .param-input {
+    background:rgba(255,255,255,0.05); border:1px solid var(--border);
+    border-radius:8px; color:var(--text-main); padding:6px 10px;
+    font-size:13px; font-family:'JetBrains Mono',monospace;
+    outline:none; width:100%;
+    transition: border-color 0.2s;
+  }
+  .param-input:focus { border-color:rgba(59,130,246,0.5); }
+
+  /* ── RUN BUTTON ───────────────────────────────────── */
+  .run-btn {
+    width:100%; padding:12px; border-radius:12px; border:none;
+    background: linear-gradient(135deg,#3b82f6,#a855f7);
+    color:#fff; font-size:14px; font-weight:700; font-family:inherit;
+    cursor:pointer; letter-spacing:0.3px;
+    box-shadow: 0 4px 20px rgba(59,130,246,0.4);
+    transition: all 0.25s;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .run-btn:hover:not(:disabled) {
+    transform:translateY(-2px);
+    box-shadow: 0 8px 30px rgba(59,130,246,0.55);
+  }
+  .run-btn:disabled { opacity:0.5; cursor:not-allowed; transform:none; }
+  .run-btn .spinner {
+    width:16px; height:16px; border:2px solid rgba(255,255,255,0.3);
+    border-top-color:#fff; border-radius:50%;
+    animation:spin 0.8s linear infinite; display:none;
+  }
+  .run-btn.running .spinner { display:block; }
+  .run-btn.running .btn-text { display:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* ── PROGRESS BAR ─────────────────────────────────── */
+  .progress-wrap {
+    height:4px; background:rgba(255,255,255,0.06);
+    border-radius:4px; overflow:hidden; margin-top:6px;
+  }
+  .progress-bar {
+    height:100%; border-radius:4px; width:0%;
+    background:linear-gradient(90deg,#3b82f6,#a855f7);
+    transition: width 0.1s;
+  }
+  .progress-label { font-size:11px; color:var(--text-muted); margin-top:4px; text-align:right; }
+
+  /* ── RESULTS TABLE ────────────────────────────────── */
+  .results-table {
+    width:100%; border-collapse:collapse; font-size:12px; margin-top:6px;
+  }
+  .results-table th {
+    color:var(--text-muted); font-weight:600; text-align:left;
+    padding:4px 8px; border-bottom:1px solid var(--border);
+    font-size:10px; letter-spacing:0.5px; text-transform:uppercase;
+  }
+  .results-table td {
+    padding:7px 8px; border-bottom:1px solid rgba(255,255,255,0.03);
+    font-family:'JetBrains Mono',monospace;
+  }
+  .results-table tr:hover td { background:rgba(255,255,255,0.03); }
+  .green-time { color:var(--green-sig); font-weight:600; }
+  .red-time { color:var(--red-sig); }
+  .dir-label { font-weight:600; color:var(--text-main); }
+
+  /* ── CENTER AREA ──────────────────────────────────── */
+  .center-col {
+    display:flex; flex-direction:column; gap:16px;
+  }
+
+  /* ── INTERSECTION CANVAS ──────────────────────────── */
+  #intersection-canvas {
+    display:block;
+    border-radius:14px;
+    width:100%;
+  }
+  .canvas-wrap {
+    position:relative;
+    background: rgba(10,18,40,0.6);
+    border-radius:var(--radius);
+    border:1px solid var(--border);
+    overflow:hidden;
+    padding:0;
+  }
+  .canvas-status {
+    position:absolute; top:12px; left:12px; z-index:10;
+    display:flex; gap:8px;
+  }
+  .status-pill {
+    padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600;
+    backdrop-filter:blur(8px);
+  }
+  .pill-sim { background:rgba(0,255,136,0.12); color:#00ff88; border:1px solid rgba(0,255,136,0.25); }
+  .pill-mode { background:rgba(59,130,246,0.12); color:#60a5fa; border:1px solid rgba(59,130,246,0.25); }
+
+  /* ── KPI CARDS ────────────────────────────────────── */
+  .kpi-row {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:12px;
+  }
+  .kpi-card {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:var(--radius); padding:14px 16px;
+    backdrop-filter:blur(16px); position:relative; overflow:hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .kpi-card:hover { transform:translateY(-2px); box-shadow:var(--glow-blue); }
+  .kpi-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  }
+  .kpi-card:nth-child(1)::before { background:linear-gradient(90deg,#3b82f6,#60a5fa); }
+  .kpi-card:nth-child(2)::before { background:linear-gradient(90deg,#a855f7,#c084fc); }
+  .kpi-card:nth-child(3)::before { background:linear-gradient(90deg,#00f5c4,#00ff88); }
+  .kpi-card:nth-child(4)::before { background:linear-gradient(90deg,#f59e0b,#fbbf24); }
+  .kpi-label { font-size:10px; color:var(--text-muted); font-weight:600; letter-spacing:0.6px; text-transform:uppercase; }
+  .kpi-value {
+    font-size:26px; font-weight:800; margin:4px 0 2px;
+    font-family:'JetBrains Mono',monospace; letter-spacing:-1px;
+  }
+  .kpi-sub { font-size:11px; color:var(--text-muted); }
+  .kpi-trend {
+    font-size:11px; font-weight:600;
+    padding:2px 7px; border-radius:12px; display:inline-block; margin-top:4px;
+  }
+  .trend-up { background:rgba(0,255,136,0.1); color:#00ff88; }
+  .trend-down { background:rgba(255,68,85,0.1); color:#ff4455; }
+
+  /* ── CHARTS ROW ───────────────────────────────────── */
+  .charts-row {
+    display:grid; grid-template-columns:1fr 1fr; gap:16px;
+  }
+  .chart-wrap {
+    position:relative; height:220px;
+  }
+
+  /* ── SIGNAL LEGEND ────────────────────────────────── */
+  .signal-legend {
+    display:flex; gap:16px; justify-content:center;
+    margin-top:8px;
+  }
+  .legend-item {
+    display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted);
+  }
+  .legend-dot { width:8px; height:8px; border-radius:50%; }
+
+  /* ── PHASE INDICATOR ──────────────────────────────── */
+  .phase-bar {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:4px;
+    margin-top:8px;
+  }
+  .phase-item {
+    border-radius:8px; padding:6px 4px; text-align:center;
+    border:1px solid var(--border); font-size:10px; font-weight:600;
+    transition:all 0.3s;
+    position:relative; overflow:hidden;
+  }
+  .phase-item.active-green {
+    background:rgba(0,255,136,0.12);
+    border-color:rgba(0,255,136,0.4);
+    color:#00ff88; box-shadow:0 0 12px rgba(0,255,136,0.2);
+  }
+  .phase-item.active-red {
+    background:rgba(255,68,85,0.08);
+    border-color:rgba(255,68,85,0.2);
+    color:#ff4455;
+  }
+  .phase-item .phase-dir { font-size:9px; letter-spacing:0.5px; }
+  .phase-timer {
+    font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:700;
+  }
+  .phase-progress {
+    position:absolute; bottom:0; left:0; height:2px;
+    background:#00ff88; transition:width 0.5s linear;
+  }
+
+  /* ── GENERATION BADGE ─────────────────────────────── */
+  .gen-badge {
+    font-family:'JetBrains Mono',monospace; font-size:11px;
+    color:var(--accent-teal); background:rgba(0,245,196,0.08);
+    border:1px solid rgba(0,245,196,0.15); padding:3px 10px; border-radius:20px;
+    margin-left:auto;
+  }
+
+  /* ── SCROLLBAR ────────────────────────────────────── */
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--text-dim); border-radius:4px; }
+
+  /* ── RESPONSIVE ───────────────────────────────────── */
+  @media (max-width:1200px) {
+    main { grid-template-columns:1fr; }
+    .sidebar { grid-row:auto; }
+    .kpi-row { grid-template-columns:repeat(2,1fr); }
+  }
+
+  /* ── TOAST ────────────────────────────────────────── */
+  #toast {
+    position:fixed; bottom:24px; right:24px; z-index:1000;
+    background:rgba(0,245,196,0.12); border:1px solid rgba(0,245,196,0.3);
+    color:#00f5c4; padding:12px 20px; border-radius:12px;
+    font-size:13px; font-weight:500; backdrop-filter:blur(12px);
+    transform:translateY(60px); opacity:0;
+    transition:all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events:none;
+  }
+  #toast.show { transform:translateY(0); opacity:1; }
+
+  /* ── VEHICLE QUEUE VISUALIZER ─────────────────────── */
+  .queue-vis {
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  }
+  .queue-lane {
+    background:rgba(255,255,255,0.03); border-radius:10px;
+    border:1px solid var(--border); padding:8px 10px;
+  }
+  .queue-lane-label {
+    font-size:10px; color:var(--text-muted); font-weight:600; letter-spacing:0.5px;
+    margin-bottom:5px; display:flex; justify-content:space-between;
+  }
+  .queue-track {
+    height:8px; background:rgba(255,255,255,0.05); border-radius:4px; overflow:hidden;
+  }
+  .queue-fill {
+    height:100%; border-radius:4px;
+    transition:width 0.5s ease;
+  }
+
+  /* ── FOOTER ───────────────────────────────────────── */
+  footer {
+    text-align:center; padding:20px; color:var(--text-dim);
+    font-size:11px; position:relative; z-index:5;
+    border-top:1px solid var(--border); margin-top:8px;
+  }
+
+  /* ── ANIMATE IN ───────────────────────────────────── */
+  @keyframes fadeUp {
+    from { opacity:0; transform:translateY(20px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+  .card, .kpi-card { animation: fadeUp 0.4s ease both; }
+  .kpi-card:nth-child(1) { animation-delay:0.05s; }
+  .kpi-card:nth-child(2) { animation-delay:0.1s; }
+  .kpi-card:nth-child(3) { animation-delay:0.15s; }
+  .kpi-card:nth-child(4) { animation-delay:0.2s; }
+
+  .section-sep {
+    grid-column:1/-1; height:1px; background:var(--border); margin:4px 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🚦</div>
+    <div class="logo-text">
+      <h1>Smart Traffic Signal Optimizer</h1>
+      <span>Genetic Algorithm · Real-Time Simulation · Soft Computing Project</span>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="badge badge-blue">Genetic Algorithm</span>
+    <span class="badge badge-teal">Live Simulation</span>
+  </div>
+</header>
+
+<main>
+  <!-- ═══════════════ SIDEBAR ═══════════════ -->
+  <aside class="sidebar">
+
+    <!-- TRAFFIC PRESETS -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Traffic Scenario</div>
+      <div class="preset-grid">
+        <button class="preset-btn active" id="preset-rush" onclick="applyPreset('rush')">
+          <span>🏙️</span>Rush Hour
+        </button>
+        <button class="preset-btn" id="preset-night" onclick="applyPreset('night')">
+          <span>🌙</span>Night Traffic
+        </button>
+        <button class="preset-btn" id="preset-event" onclick="applyPreset('event')">
+          <span>🎉</span>Post-Event
+        </button>
+        <button class="preset-btn" id="preset-custom" onclick="applyPreset('custom')">
+          <span>🎛️</span>Custom
+        </button>
+      </div>
+    </div>
+
+    <!-- TRAFFIC VOLUME SLIDERS -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Vehicle Counts (per cycle)</div>
+      <div class="slider-row">
+        <div class="slider-item">
+          <div class="slider-label">
+            <span class="dir"><span class="dir-dot" style="background:#3b82f6"></span>North</span>
+            <span class="slider-val" id="val-N">80</span>
+          </div>
+          <input type="range" id="sl-N" min="5" max="200" value="80" oninput="updateTraffic()">
+        </div>
+        <div class="slider-item">
+          <div class="slider-label">
+            <span class="dir"><span class="dir-dot" style="background:#a855f7"></span>South</span>
+            <span class="slider-val" id="val-S">50</span>
+          </div>
+          <input type="range" id="sl-S" min="5" max="200" value="50" oninput="updateTraffic()">
+        </div>
+        <div class="slider-item">
+          <div class="slider-label">
+            <span class="dir"><span class="dir-dot" style="background:#00f5c4"></span>East</span>
+            <span class="slider-val" id="val-E">100</span>
+          </div>
+          <input type="range" id="sl-E" min="5" max="200" value="100" oninput="updateTraffic()">
+        </div>
+        <div class="slider-item">
+          <div class="slider-label">
+            <span class="dir"><span class="dir-dot" style="background:#f59e0b"></span>West</span>
+            <span class="slider-val" id="val-W">30</span>
+          </div>
+          <input type="range" id="sl-W" min="5" max="200" value="30" oninput="updateTraffic()">
+        </div>
+      </div>
+    </div>
+
+    <!-- QUEUE VISUALIZER -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Queue Density</div>
+      <div class="queue-vis">
+        <div class="queue-lane">
+          <div class="queue-lane-label"><span>🔵 North</span><span id="q-N">80</span></div>
+          <div class="queue-track"><div class="queue-fill" id="qf-N" style="background:#3b82f6;width:40%"></div></div>
+        </div>
+        <div class="queue-lane">
+          <div class="queue-lane-label"><span>🟣 South</span><span id="q-S">50</span></div>
+          <div class="queue-track"><div class="queue-fill" id="qf-S" style="background:#a855f7;width:25%"></div></div>
+        </div>
+        <div class="queue-lane">
+          <div class="queue-lane-label"><span>🟢 East</span><span id="q-E">100</span></div>
+          <div class="queue-track"><div class="queue-fill" id="qf-E" style="background:#00f5c4;width:50%"></div></div>
+        </div>
+        <div class="queue-lane">
+          <div class="queue-lane-label"><span>🟡 West</span><span id="q-W">30</span></div>
+          <div class="queue-track"><div class="queue-fill" id="qf-W" style="background:#f59e0b;width:15%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GA PARAMETERS -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>GA Parameters</div>
+      <div class="param-grid">
+        <div class="param-item">
+          <span class="param-label">Population</span>
+          <input class="param-input" id="p-pop" type="number" value="50" min="10" max="200">
+        </div>
+        <div class="param-item">
+          <span class="param-label">Generations</span>
+          <input class="param-input" id="p-gen" type="number" value="100" min="10" max="500">
+        </div>
+        <div class="param-item">
+          <span class="param-label">Mutation Rate</span>
+          <input class="param-input" id="p-mut" type="number" value="0.1" min="0.01" max="1" step="0.01">
+        </div>
+        <div class="param-item">
+          <span class="param-label">Cycle Time (s)</span>
+          <input class="param-input" id="p-cycle" type="number" value="120" min="60" max="240">
+        </div>
+        <div class="param-item">
+          <span class="param-label">Min Green (s)</span>
+          <input class="param-input" id="p-min" type="number" value="10" min="5" max="30">
+        </div>
+        <div class="param-item">
+          <span class="param-label">Max Green (s)</span>
+          <input class="param-input" id="p-max" type="number" value="50" min="20" max="100">
+        </div>
+      </div>
+    </div>
+
+    <!-- RUN BUTTON -->
+    <button class="run-btn" id="run-btn" onclick="runGA()">
+      <div class="spinner"></div>
+      <span class="btn-text">⚡ Run GA Optimization</span>
+    </button>
+    <div class="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+    <div class="progress-label" id="progress-label">Ready</div>
+
+    <!-- RESULTS TABLE -->
+    <div class="card" id="results-card">
+      <div class="card-title">
+        <span class="dot"></span>Optimized Signal Timings
+        <span class="gen-badge" id="gen-badge">Gen 0</span>
+      </div>
+      <table class="results-table">
+        <thead>
+          <tr>
+            <th>Direction</th>
+            <th>Green (s)</th>
+            <th>Red (s)</th>
+            <th>Vehicles</th>
+          </tr>
+        </thead>
+        <tbody id="results-body">
+          <tr><td colspan="4" style="color:var(--text-dim);text-align:center;padding:16px;">Run optimization to see results</td></tr>
+        </tbody>
+      </table>
+      <div class="signal-legend" style="margin-top:12px;">
+        <div class="legend-item"><div class="legend-dot" style="background:#00ff88"></div>Green phase</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff4455"></div>Red phase</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ffd700"></div>Yellow phase</div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══════════════ CENTER COLUMN ═══════════════ -->
+  <div class="center-col">
+
+    <!-- KPI CARDS -->
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">Waiting Time — Before</div>
+        <div class="kpi-value" id="kpi-before" style="color:#60a5fa;">—</div>
+        <div class="kpi-sub">Equal 30s timing baseline</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Waiting Time — After</div>
+        <div class="kpi-value" id="kpi-after" style="color:#c084fc;">—</div>
+        <div class="kpi-sub">GA-optimized timing</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Improvement</div>
+        <div class="kpi-value" id="kpi-improve" style="color:#00ff88;">—</div>
+        <div class="kpi-sub">Congestion reduction</div>
+        <span class="kpi-trend trend-up" id="kpi-trend" style="display:none">↑ Optimized</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Best Fitness Score</div>
+        <div class="kpi-value" id="kpi-fitness" style="color:#fbbf24;">—</div>
+        <div class="kpi-sub">Higher = less congestion</div>
+      </div>
+    </div>
+
+    <!-- INTERSECTION CANVAS -->
+    <div class="card canvas-wrap" style="padding:0;overflow:hidden;">
+      <div class="canvas-status">
+        <span class="status-pill pill-sim" id="sim-status">● LIVE SIM</span>
+        <span class="status-pill pill-mode" id="mode-status">Baseline Mode</span>
+      </div>
+      <canvas id="intersection-canvas" width="760" height="380"></canvas>
+      <!-- Phase indicator -->
+      <div style="padding:12px 16px 14px;">
+        <div style="font-size:10px;color:var(--text-muted);font-weight:600;letter-spacing:0.6px;margin-bottom:6px;">SIGNAL PHASES</div>
+        <div class="phase-bar" id="phase-bar">
+          <div class="phase-item active-red" id="ph-N">
+            <div class="phase-dir">NORTH</div>
+            <div class="phase-timer" id="pt-N">—</div>
+            <div class="phase-progress" id="pp-N" style="width:0%"></div>
+          </div>
+          <div class="phase-item active-red" id="ph-S">
+            <div class="phase-dir">SOUTH</div>
+            <div class="phase-timer" id="pt-S">—</div>
+            <div class="phase-progress" id="pp-S" style="width:0%"></div>
+          </div>
+          <div class="phase-item active-red" id="ph-E">
+            <div class="phase-dir">EAST</div>
+            <div class="phase-timer" id="pt-E">—</div>
+            <div class="phase-progress" id="pp-E" style="width:0%"></div>
+          </div>
+          <div class="phase-item active-red" id="ph-W">
+            <div class="phase-dir">WEST</div>
+            <div class="phase-timer" id="pt-W">—</div>
+            <div class="phase-progress" id="pp-W" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-title"><span class="dot"></span>GA Convergence — Fitness over Generations</div>
+        <div class="chart-wrap">
+          <canvas id="chart-convergence"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="dot"></span>Green Time Comparison — Before vs After</div>
+        <div class="chart-wrap">
+          <canvas id="chart-comparison"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- WAITING TIME CHART -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Congestion Cost Breakdown — Per Direction</div>
+      <div class="chart-wrap" style="height:200px;">
+        <canvas id="chart-waiting"></canvas>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  Smart Traffic Signal Optimizer · Genetic Algorithm · Soft Computing Semester Project · Built with HTML5 Canvas + Chart.js
+</footer>
+
+<div id="toast">✅ Optimization complete!</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  GLOBAL STATE
+// ═══════════════════════════════════════════════════════
+const DIRS = ['North','South','East','West'];
+let traffic = [80, 50, 100, 30];
+let bestSolution = null;
+let isRunning = false;
+let fitnessHistory = [];
+let simTimer = null;
+let simPhase = { dir: 0, elapsed: 0, greenTimes: [30,30,30,30] };
+
+// Chart instances
+let chartConv=null, chartComp=null, chartWait=null;
+
+// Canvas
+const canvas = document.getElementById('intersection-canvas');
+const ctx = canvas.getContext('2d');
+let cars = [];
+let animFrame = null;
+
+// ═══════════════════════════════════════════════════════
+//  PRESETS
+// ═══════════════════════════════════════════════════════
+const PRESETS = {
+  rush:   [120, 80, 160, 60],
+  night:  [15, 10, 20, 8],
+  event:  [80, 180, 50, 140],
+  custom: [80, 50, 100, 30]
+};
+
+function applyPreset(name) {
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('preset-'+name).classList.add('active');
+  const vals = PRESETS[name];
+  ['N','S','E','W'].forEach((d,i)=>{
+    document.getElementById('sl-'+d).value = vals[i];
+  });
+  updateTraffic();
+}
+
+// ═══════════════════════════════════════════════════════
+//  TRAFFIC SLIDERS
+// ═══════════════════════════════════════════════════════
+function updateTraffic() {
+  ['N','S','E','W'].forEach((d,i)=>{
+    const v = parseInt(document.getElementById('sl-'+d).value);
+    document.getElementById('val-'+d).textContent = v;
+    document.getElementById('q-'+d).textContent = v;
+    traffic[i] = v;
+    // queue fill
+    const pct = Math.min(100, (v/200)*100);
+    document.getElementById('qf-'+d).style.width = pct+'%';
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  GENETIC ALGORITHM (JS PORT)
+// ═══════════════════════════════════════════════════════
+function getParams() {
+  return {
+    popSize:    parseInt(document.getElementById('p-pop').value)   || 50,
+    generations:parseInt(document.getElementById('p-gen').value)   || 100,
+    mutRate:    parseFloat(document.getElementById('p-mut').value) || 0.1,
+    cycleTime:  parseInt(document.getElementById('p-cycle').value) || 120,
+    minGreen:   parseInt(document.getElementById('p-min').value)   || 10,
+    maxGreen:   parseInt(document.getElementById('p-max').value)   || 50,
+    serviceRate: 2
+  };
+}
+
+function repair(ch, p) {
+  ch = ch.map(v => Math.max(p.minGreen, Math.min(p.maxGreen, v)));
+  for(let iter=0;iter<20;iter++){
+    const diff = p.cycleTime - ch.reduce((a,b)=>a+b,0);
+    if(Math.abs(diff)<0.001) break;
+    const avail = ch.map((v,i)=> diff>0 ? v<p.maxGreen : v>p.minGreen).reduce((a,v,i)=>v?[...a,i]:a,[]);
+    if(!avail.length) break;
+    avail.forEach(i=>{ ch[i]+=diff/avail.length; });
+    ch = ch.map(v=>Math.max(p.minGreen,Math.min(p.maxGreen,v)));
+  }
+  return ch;
+}
+
+function fitness(ch, p) {
+  ch = repair([...ch], p);
+  const redTime = ch.map(g => p.cycleTime - g);
+  const waitingTime = traffic.reduce((s,t,i)=>s + t*redTime[i]/2, 0);
+  const remaining = traffic.map((t,i)=>Math.max(0, t - ch[i]*p.serviceRate));
+  const congestion = remaining.reduce((a,b)=>a+b,0)*60;
+  return 1/(1+waitingTime+congestion);
+}
+
+function calculateCost(ch, p) {
+  const redTime = ch.map(g=>p.cycleTime-g);
+  const waitingTime = traffic.reduce((s,t,i)=>s+t*redTime[i]/2,0);
+  const remaining = traffic.map((t,i)=>Math.max(0,t-ch[i]*p.serviceRate));
+  return waitingTime + remaining.reduce((a,b)=>a+b,0)*60;
+}
+
+function randomChromosome(p) {
+  const ch = Array.from({length:4},()=>p.minGreen+Math.random()*(p.maxGreen-p.minGreen));
+  return repair(ch,p);
+}
+
+function tournamentSelect(pop, scores) {
+  const k=3;
+  let best=null, bestScore=-Infinity;
+  for(let i=0;i<k;i++){
+    const idx=Math.floor(Math.random()*pop.length);
+    if(scores[idx]>bestScore){ bestScore=scores[idx]; best=pop[idx]; }
+  }
+  return [...best];
+}
+
+async function runGA() {
+  if(isRunning) return;
+  isRunning=true;
+  const btn=document.getElementById('run-btn');
+  btn.classList.add('running');
+  btn.disabled=true;
+  document.getElementById('mode-status').textContent='Optimizing…';
+  fitnessHistory=[];
+
+  const p=getParams();
+  let pop=Array.from({length:p.popSize},()=>randomChromosome(p));
+
+  // Equal baseline
+  const equalTiming=[p.cycleTime/4,p.cycleTime/4,p.cycleTime/4,p.cycleTime/4].map(v=>Math.min(p.maxGreen,Math.max(p.minGreen,v)));
+  const baseCost=calculateCost(repair([...equalTiming],p),p);
+
+  updateKPI('kpi-before', Math.round(baseCost).toLocaleString(), 's cost');
+
+  for(let gen=0;gen<p.generations;gen++){
+    const scores=pop.map(ch=>fitness(ch,p));
+    const newPop=[];
+    for(let i=0;i<p.popSize;i++){
+      const p1=tournamentSelect(pop,scores);
+      const p2=tournamentSelect(pop,scores);
+      const point=1+Math.floor(Math.random()*3);
+      let child=[...p1.slice(0,point),...p2.slice(point)];
+      if(Math.random()<p.mutRate){
+        const idx=Math.floor(Math.random()*4);
+        child[idx]+=(Math.random()-0.5)*10;
+      }
+      child=repair(child,p);
+      newPop.push(child);
+    }
+    pop=newPop;
+    const bestIdx=scores.indexOf(Math.max(...scores));
+    fitnessHistory.push(fitness(pop[bestIdx],p));
+
+    // Update UI every 5 gens
+    if(gen%5===0 || gen===p.generations-1){
+      const pct=((gen+1)/p.generations)*100;
+      document.getElementById('progress-bar').style.width=pct+'%';
+      document.getElementById('progress-label').textContent=`Generation ${gen+1}/${p.generations}`;
+      document.getElementById('gen-badge').textContent=`Gen ${gen+1}`;
+      updateConvergenceChart();
+      await sleep(0); // yield to browser
+    }
+  }
+
+  // Final best
+  const finalScores=pop.map(ch=>fitness(ch,p));
+  const bestIdx=finalScores.indexOf(Math.max(...finalScores));
+  bestSolution=repair([...pop[bestIdx]],p);
+
+  const afterCost=calculateCost(bestSolution,p);
+  const improvement=((baseCost-afterCost)/baseCost)*100;
+
+  // Update KPIs
+  updateKPI('kpi-before', Math.round(baseCost).toLocaleString());
+  updateKPI('kpi-after', Math.round(afterCost).toLocaleString());
+  updateKPI('kpi-improve', improvement.toFixed(1)+'%');
+  updateKPI('kpi-fitness', Math.max(...finalScores).toFixed(5));
+  document.getElementById('kpi-trend').style.display='inline-block';
+
+  // Update results table
+  updateResultsTable(bestSolution, p);
+
+  // Update charts
+  updateConvergenceChart();
+  updateComparisonChart(repair([...equalTiming],p), bestSolution);
+  updateWaitingChart(repair([...equalTiming],p), bestSolution, p);
+
+  // Start simulation with optimized timings
+  startSimulation(bestSolution);
+
+  btn.classList.remove('running');
+  btn.disabled=false;
+  isRunning=false;
+  document.getElementById('mode-status').textContent='Optimized Mode';
+  showToast('✅ GA Optimization complete! Improvement: '+improvement.toFixed(1)+'%');
+  document.getElementById('progress-label').textContent='Optimization complete ✓';
+}
+
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+// ═══════════════════════════════════════════════════════
+//  UI UPDATES
+// ═══════════════════════════════════════════════════════
+function updateKPI(id, val) {
+  const el=document.getElementById(id);
+  el.textContent=val;
+  el.style.animation='none';
+  el.offsetHeight; // reflow
+  el.style.animation='fadeUp 0.4s ease';
+}
+
+function updateResultsTable(sol, p) {
+  const tbody=document.getElementById('results-body');
+  const colors=['#3b82f6','#a855f7','#00f5c4','#f59e0b'];
+  tbody.innerHTML=DIRS.map((d,i)=>`
+    <tr>
+      <td><span style="color:${colors[i]};font-weight:700;">● ${d}</span></td>
+      <td><span class="green-time">${sol[i].toFixed(1)}s</span></td>
+      <td><span class="red-time">${(p.cycleTime-sol[i]).toFixed(1)}s</span></td>
+      <td style="color:var(--text-muted)">${traffic[i]}</td>
+    </tr>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════════════════════
+const CHART_DEFAULTS = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{ legend:{ labels:{ color:'#6b82a8', font:{ family:'Inter',size:11 }, boxWidth:10 } } },
+  scales:{
+    x:{ ticks:{color:'#6b82a8',font:{size:10}}, grid:{color:'rgba(255,255,255,0.04)'} },
+    y:{ ticks:{color:'#6b82a8',font:{size:10}}, grid:{color:'rgba(255,255,255,0.04)'} }
+  }
+};
+
+function initCharts(){
+  const ctxC=document.getElementById('chart-convergence').getContext('2d');
+  chartConv=new Chart(ctxC,{
+    type:'line',
+    data:{
+      labels:[],
+      datasets:[{
+        label:'Best Fitness',
+        data:[], borderColor:'#00f5c4',
+        backgroundColor:'rgba(0,245,196,0.08)',
+        fill:true, tension:0.4,
+        pointRadius:0, borderWidth:2
+      }]
+    },
+    options:{...CHART_DEFAULTS}
+  });
+
+  const ctxCo=document.getElementById('chart-comparison').getContext('2d');
+  chartComp=new Chart(ctxCo,{
+    type:'bar',
+    data:{
+      labels:['North','South','East','West'],
+      datasets:[
+        { label:'Baseline (Equal)', data:[30,30,30,30], backgroundColor:'rgba(59,130,246,0.5)', borderColor:'#3b82f6', borderWidth:1, borderRadius:5 },
+        { label:'GA-Optimized',    data:[0,0,0,0],     backgroundColor:'rgba(0,255,136,0.5)', borderColor:'#00ff88', borderWidth:1, borderRadius:5 }
+      ]
+    },
+    options:{...CHART_DEFAULTS, plugins:{...CHART_DEFAULTS.plugins, legend:{...CHART_DEFAULTS.plugins.legend}}}
+  });
+
+  const ctxW=document.getElementById('chart-waiting').getContext('2d');
+  chartWait=new Chart(ctxW,{
+    type:'bar',
+    data:{
+      labels:['North','South','East','West'],
+      datasets:[
+        { label:'Before (Waiting Cost)', data:[0,0,0,0], backgroundColor:'rgba(255,68,85,0.5)', borderColor:'#ff4455', borderWidth:1, borderRadius:5 },
+        { label:'After (Waiting Cost)',  data:[0,0,0,0], backgroundColor:'rgba(0,245,196,0.5)', borderColor:'#00f5c4', borderWidth:1, borderRadius:5 }
+      ]
+    },
+    options:{...CHART_DEFAULTS}
+  });
+}
+
+function updateConvergenceChart(){
+  if(!chartConv) return;
+  chartConv.data.labels=fitnessHistory.map((_,i)=>i+1);
+  chartConv.data.datasets[0].data=[...fitnessHistory];
+  chartConv.update('none');
+}
+
+function updateComparisonChart(before, after){
+  if(!chartComp) return;
+  chartComp.data.datasets[0].data=[...before];
+  chartComp.data.datasets[1].data=[...after];
+  chartComp.update();
+}
+
+function updateWaitingChart(before, after, p){
+  if(!chartWait) return;
+  const wBefore=traffic.map((t,i)=>Math.round(t*(p.cycleTime-before[i])/2 + Math.max(0,t-before[i]*p.serviceRate)*60));
+  const wAfter =traffic.map((t,i)=>Math.round(t*(p.cycleTime-after[i])/2  + Math.max(0,t-after[i]*p.serviceRate)*60));
+  chartWait.data.datasets[0].data=wBefore;
+  chartWait.data.datasets[1].data=wAfter;
+  chartWait.update();
+}
+
+// ═══════════════════════════════════════════════════════
+//  INTERSECTION CANVAS DRAWING
+// ═══════════════════════════════════════════════════════
+const ROAD_COLOR  = '#1a1f2e';
+const ASPHALT     = '#141928';
+const LANE_COLOR  = 'rgba(255,255,255,0.12)';
+const MARK_COLOR  = 'rgba(255,255,255,0.5)';
+const DIR_COLORS  = ['#3b82f6','#a855f7','#00f5c4','#f59e0b'];
+
+let signalState = [false, false, false, false]; // green for each dir?
+let currentGreenDir = 0;
+let phaseTime = 0;
+let greenTimings = [30,30,30,30];
+
+function drawIntersection() {
+  const W=canvas.width, H=canvas.height;
+  const cx=W/2, cy=H/2;
+  const roadW=70, armLen=120;
+
+  ctx.clearRect(0,0,W,H);
+
+  // dark background
+  ctx.fillStyle='#0d1121';
+  ctx.fillRect(0,0,W,H);
+
+  // subtle grid
+  ctx.strokeStyle='rgba(59,130,246,0.03)';
+  ctx.lineWidth=1;
+  for(let x=0;x<W;x+=30){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for(let y=0;y<H;y+=30){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+
+  // road arms
+  // North arm
+  ctx.fillStyle=ASPHALT;
+  ctx.fillRect(cx-roadW/2, 0, roadW, cy-roadW/2+2);
+  // South arm
+  ctx.fillRect(cx-roadW/2, cy+roadW/2-2, roadW, H-(cy+roadW/2));
+  // East arm
+  ctx.fillRect(cx+roadW/2-2, cy-roadW/2, W-(cx+roadW/2), roadW);
+  // West arm
+  ctx.fillRect(0, cy-roadW/2, cx-roadW/2+2, roadW);
+
+  // intersection box
+  ctx.fillStyle=ASPHALT;
+  ctx.fillRect(cx-roadW/2, cy-roadW/2, roadW, roadW);
+
+  // road borders (glow)
+  const drawArmBorder=(x1,y1,x2,y2,color)=>{
+    ctx.strokeStyle=color;
+    ctx.lineWidth=1.5;
+    ctx.shadowColor=color;
+    ctx.shadowBlur=6;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.shadowBlur=0;
+  };
+  // North arm edges
+  drawArmBorder(cx-roadW/2,0,cx-roadW/2,cy-roadW/2,'rgba(255,255,255,0.08)');
+  drawArmBorder(cx+roadW/2,0,cx+roadW/2,cy-roadW/2,'rgba(255,255,255,0.08)');
+  // South arm edges
+  drawArmBorder(cx-roadW/2,cy+roadW/2,cx-roadW/2,H,'rgba(255,255,255,0.08)');
+  drawArmBorder(cx+roadW/2,cy+roadW/2,cx+roadW/2,H,'rgba(255,255,255,0.08)');
+  // East arm edges
+  drawArmBorder(cx+roadW/2,cy-roadW/2,W,cy-roadW/2,'rgba(255,255,255,0.08)');
+  drawArmBorder(cx+roadW/2,cy+roadW/2,W,cy+roadW/2,'rgba(255,255,255,0.08)');
+  // West arm edges
+  drawArmBorder(0,cy-roadW/2,cx-roadW/2,cy-roadW/2,'rgba(255,255,255,0.08)');
+  drawArmBorder(0,cy+roadW/2,cx-roadW/2,cy+roadW/2,'rgba(255,255,255,0.08)');
+
+  // Center dashed lane dividers
+  ctx.setLineDash([10,10]);
+  ctx.strokeStyle=LANE_COLOR;
+  ctx.lineWidth=1;
+  // Vertical
+  ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,cy-roadW/2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx,cy+roadW/2); ctx.lineTo(cx,H); ctx.stroke();
+  // Horizontal
+  ctx.beginPath(); ctx.moveTo(cx+roadW/2,cy); ctx.lineTo(W,cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(cx-roadW/2,cy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Crosswalk stripes
+  const stripW=6, stripCount=5;
+  ctx.fillStyle='rgba(255,255,255,0.1)';
+  for(let i=0;i<stripCount;i++){
+    const stripX=cx-roadW/2+i*(roadW/stripCount);
+    // North crosswalk
+    ctx.fillRect(stripX,cy-roadW/2-10,roadW/stripCount-2,8);
+    // South crosswalk
+    ctx.fillRect(stripX,cy+roadW/2+2,roadW/stripCount-2,8);
+  }
+  for(let i=0;i<stripCount;i++){
+    const stripY=cy-roadW/2+i*(roadW/stripCount);
+    // East crosswalk
+    ctx.fillRect(cx+roadW/2+2,stripY,8,roadW/stripCount-2);
+    // West crosswalk
+    ctx.fillRect(cx-roadW/2-10,stripY,8,roadW/stripCount-2);
+  }
+
+  // Traffic lights
+  drawLight(cx-roadW/2-20, cy-roadW/2-20, signalState[0]); // North
+  drawLight(cx+roadW/2+4,  cy+roadW/2+4,  signalState[1]); // South
+  drawLight(cx+roadW/2+4,  cy-roadW/2-20, signalState[2]); // East
+  drawLight(cx-roadW/2-20, cy+roadW/2+4,  signalState[3]); // West
+
+  // Direction labels
+  ctx.font='bold 11px Inter';
+  ctx.textAlign='center';
+  const labelStyle=(i)=>{ ctx.fillStyle=DIR_COLORS[i]; };
+
+  labelStyle(0); ctx.fillText('NORTH ↑', cx, 14);
+  labelStyle(1); ctx.fillText('↓ SOUTH', cx, H-6);
+  labelStyle(2); ctx.fillText('EAST →', W-32, cy-6); ctx.fillText('', W-32, cy+14);
+  labelStyle(3); ctx.fillText('← WEST', 32, cy-6);
+
+  ctx.font='10px Inter'; ctx.fillStyle='rgba(255,255,255,0.3)';
+  ctx.fillText(`${traffic[0]} veh`, cx, 26);
+  ctx.fillText(`${traffic[1]} veh`, cx, H-16);
+
+  ctx.textAlign='right'; ctx.fillText(`${traffic[2]} veh`, W-6, cy+6);
+  ctx.textAlign='left';  ctx.fillText(`${traffic[3]} veh`, 6, cy+6);
+  ctx.textAlign='center';
+
+  // Queue visualization bars
+  drawQueueBar(cx, cy-roadW/2-30, traffic[0], 0, 'vertical', '#3b82f6');   // North
+  drawQueueBar(cx, cy+roadW/2+28, traffic[1], 1, 'vertical', '#a855f7');   // South
+  drawQueueBar(cx+roadW/2+28, cy, traffic[2], 2, 'horizontal', '#00f5c4'); // East
+  drawQueueBar(cx-roadW/2-28, cy, traffic[3], 3, 'horizontal', '#f59e0b'); // West
+
+  // Draw vehicles
+  drawCars();
+}
+
+function drawLight(x, y, isGreen) {
+  const r=7;
+  // housing
+  ctx.fillStyle='rgba(0,0,0,0.6)';
+  ctx.beginPath(); ctx.roundRect(x-r-2, y-r-2, r*2+4, r*2+4, 3); ctx.fill();
+
+  const color = isGreen ? '#00ff88' : '#ff4455';
+  const glow  = isGreen ? 'rgba(0,255,136,0.6)' : 'rgba(255,68,85,0.6)';
+
+  ctx.shadowColor=glow; ctx.shadowBlur=12;
+  ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+
+  // inner highlight
+  ctx.fillStyle='rgba(255,255,255,0.3)';
+  ctx.beginPath(); ctx.arc(x-2, y-2, r*0.3, 0, Math.PI*2); ctx.fill();
+}
+
+function drawQueueBar(x, y, count, dirIdx, orientation, color) {
+  const maxBar = orientation==='vertical' ? 25 : 60;
+  const pct = Math.min(1, count/200);
+  const len = pct*maxBar;
+
+  ctx.fillStyle = color+'33';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+
+  if(orientation==='vertical'){
+    const w=14, h=maxBar;
+    ctx.beginPath(); ctx.roundRect(x-w/2, y-h, w, h, 3); ctx.fill(); ctx.stroke();
+    // fill
+    ctx.fillStyle=color+'88';
+    if(len>0) {
+      ctx.beginPath(); ctx.roundRect(x-w/2, y-len, w, len, 3); ctx.fill();
+    }
+  } else {
+    const h=14, w=maxBar;
+    const sx = dirIdx===2 ? x : x-w;
+    ctx.beginPath(); ctx.roundRect(sx, y-h/2, w, h, 3); ctx.fill(); ctx.stroke();
+    // fill
+    ctx.fillStyle=color+'88';
+    if(len>0){
+      if(dirIdx===2) {
+        ctx.beginPath(); ctx.roundRect(sx, y-h/2, len, h, 3); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.roundRect(sx+w-len, y-h/2, len, h, 3); ctx.fill();
+      }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  CAR ANIMATION
+// ═══════════════════════════════════════════════════════
+class Car {
+  constructor(dir) {
+    this.dir=dir;
+    this.color=DIR_COLORS[dir];
+    const W=canvas.width, H=canvas.height;
+    const cx=W/2, cy=H/2, roadW=70;
+    if(dir===0){      this.x=cx-15; this.y=H+10; this.vx=0;  this.vy=-2.5; this.w=10; this.h=16; }
+    else if(dir===1){ this.x=cx+5;  this.y=-20;  this.vx=0;  this.vy=2.5;  this.w=10; this.h=16; }
+    else if(dir===2){ this.x=-20;   this.y=cy-10; this.vx=2.5; this.vy=0; this.w=16; this.h=10; }
+    else {            this.x=W+10;  this.y=cy+5;  this.vx=-2.5; this.vy=0; this.w=16; this.h=10; }
+    this.dead=false;
+    this.alpha=1;
+  }
+  update(){
+    if(this.dead) return;
+    const W=canvas.width, H=canvas.height;
+    this.x+=this.vx; this.y+=this.vy;
+    if(this.x<-30||this.x>W+30||this.y<-30||this.y>H+30) this.dead=true;
+  }
+  draw(){
+    if(this.dead) return;
+    ctx.save();
+    ctx.globalAlpha=this.alpha;
+    ctx.fillStyle=this.color+'cc';
+    ctx.shadowColor=this.color; ctx.shadowBlur=6;
+    ctx.beginPath();
+    ctx.roundRect(this.x-this.w/2, this.y-this.h/2, this.w, this.h, 3);
+    ctx.fill();
+    ctx.shadowBlur=0;
+    // windshield
+    ctx.fillStyle='rgba(255,255,255,0.3)';
+    if(this.vy<0)      ctx.fillRect(this.x-3,this.y-6,6,3);
+    else if(this.vy>0) ctx.fillRect(this.x-3,this.y+3,6,3);
+    else if(this.vx>0) ctx.fillRect(this.x+3,this.y-3,3,6);
+    else               ctx.fillRect(this.x-6,this.y-3,3,6);
+    ctx.restore();
+  }
+}
+
+let lastCarSpawn=0;
+function spawnCars(ts) {
+  if(ts-lastCarSpawn>700){
+    // spawn for green directions
+    signalState.forEach((green,i)=>{
+      if(green && Math.random()<0.4){
+        cars.push(new Car(i));
+      }
+    });
+    lastCarSpawn=ts;
+  }
+  cars=cars.filter(c=>!c.dead);
+  if(cars.length>60) cars=cars.slice(-60);
+}
+
+function drawCars(){
+  cars.forEach(c=>{c.update(); c.draw();});
+}
+
+// ═══════════════════════════════════════════════════════
+//  SIGNAL PHASE SIMULATION
+// ═══════════════════════════════════════════════════════
+let lastPhaseTs=0;
+let phaseDir=0;
+let phaseElapsed=0;
+
+function startSimulation(timings) {
+  greenTimings=timings||[30,30,30,30];
+  phaseDir=0; phaseElapsed=0;
+  signalState=[true,false,false,false];
+  if(simTimer) clearInterval(simTimer);
+  simTimer=setInterval(simulateStep, 500);
+}
+
+function simulateStep(){
+  const gt=greenTimings[phaseDir]; // in seconds
+  // Each interval = 0.5 real sec = represent 1 sim-sec
+  phaseElapsed+=1;
+
+  if(phaseElapsed>=gt){
+    phaseElapsed=0;
+    phaseDir=(phaseDir+1)%4;
+    signalState=[false,false,false,false];
+    signalState[phaseDir]=true;
+  }
+
+  // Update phase display
+  DIRS.forEach((d,i)=>{
+    const ph=document.getElementById('ph-'+['N','S','E','W'][i]);
+    const pt=document.getElementById('pt-'+['N','S','E','W'][i]);
+    const pp=document.getElementById('pp-'+['N','S','E','W'][i]);
+    if(i===phaseDir){
+      ph.className='phase-item active-green';
+      const rem=Math.max(0,greenTimings[i]-phaseElapsed);
+      pt.textContent=rem.toFixed(0)+'s';
+      pp.style.width=(phaseElapsed/greenTimings[i]*100)+'%';
+    } else {
+      ph.className='phase-item active-red';
+      pt.textContent='RED';
+      pp.style.width='0%';
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  RENDER LOOP
+// ═══════════════════════════════════════════════════════
+function renderLoop(ts){
+  spawnCars(ts);
+  drawIntersection();
+  animFrame=requestAnimationFrame(renderLoop);
+}
+
+// ═══════════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════════
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded',()=>{
+  updateTraffic();
+  initCharts();
+  startSimulation([30,30,30,30]);
+  animFrame=requestAnimationFrame(renderLoop);
+
+  // Handle resize
+  window.addEventListener('resize',()=>{
+    const wrap=canvas.parentElement;
+    canvas.width=Math.min(760,wrap.offsetWidth);
+    canvas.height=Math.round(canvas.width*0.5);
+  });
+  window.dispatchEvent(new Event('resize'));
+});
+</script>
+</body>
+</html>
